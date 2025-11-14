@@ -10,12 +10,19 @@ class Fernet {
             throw new Error("Token key cannot be null");
         }
 
-        if (key.length !== 32) {
-            throw new Error(`Token key must be 32 bytes, not ${key.length}`);
+        if (key.length === 32) {
+            // AES-128-CBC mode
+            this.mode = 'aes-128-cbc';
+            this._signing_key = key.slice(0, 16);
+            this._encryption_key = key.slice(16);
+        } else if (key.length === 64) {
+            // AES-256-CBC mode (matches Python's Link.MODE_AES256_CBC)
+            this.mode = 'aes-256-cbc';
+            this._signing_key = key.slice(0, 32);
+            this._encryption_key = key.slice(32);
+        } else {
+            throw new Error(`Token key must be 32 or 64 bytes, not ${key.length}`);
         }
-
-        this._signing_key = key.slice(0, 16);
-        this._encryption_key = key.slice(16);
     }
 
     static generateKey() {
@@ -46,7 +53,7 @@ class Fernet {
         const iv = crypto.randomBytes(16);
         const paddedData = PKCS7.pad(data);
 
-        const cipher = crypto.createCipheriv('aes-128-cbc', this._encryption_key, iv);
+        const cipher = crypto.createCipheriv(this.mode, this._encryption_key, iv);
         cipher.setAutoPadding(false); // disable automatic pkcs7 padding by crypto lib
         let ciphertext = cipher.update(paddedData);
         ciphertext = Buffer.concat([ciphertext, cipher.final()]);
@@ -73,7 +80,7 @@ class Fernet {
         const iv = token.slice(0, 16);
         const ciphertext = token.slice(16, -32);
 
-        const decipher = crypto.createDecipheriv('aes-128-cbc', this._encryption_key, iv);
+        const decipher = crypto.createDecipheriv(this.mode, this._encryption_key, iv);
         decipher.setAutoPadding(false); // disable automatic pkcs7 padding by crypto lib
         let plaintext = decipher.update(ciphertext);
         plaintext = Buffer.concat([plaintext, decipher.final()]);

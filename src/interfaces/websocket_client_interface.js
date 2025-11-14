@@ -25,6 +25,8 @@ class WebsocketClientInterface extends Interface {
         // connect to server
         this.websocket.addEventListener("open", () => {
             console.log(`Connected to: ${this.name} [${this.url}]`);
+            this.online = true;
+            this.OUT = true;
         });
 
         // handle received data
@@ -56,6 +58,8 @@ class WebsocketClientInterface extends Interface {
         // connect to server
         this.websocket.on("open", () => {
             console.log(`Connected to: ${this.name} [${this.url}]`);
+            this.online = true;
+            this.OUT = true;
         });
 
         // handle received data
@@ -82,6 +86,8 @@ class WebsocketClientInterface extends Interface {
     onSocketClose() {
 
         console.error('Connection Closed');
+        this.online = false;
+        this.OUT = false;
 
         // auto reconnect
         setTimeout(() => {
@@ -91,7 +97,15 @@ class WebsocketClientInterface extends Interface {
     }
 
     sendData(data) {
+        // Check if WebSocket is ready (state 1 = OPEN)
+        if (!this.websocket || this.websocket.readyState !== 1) {
+            return;
+        }
+
         this.websocket.send(data);
+
+        // Increment TX byte counter (match Python implementation)
+        this.txb += data.length;
     }
 
     onDataReceived(data) {
@@ -105,6 +119,9 @@ class WebsocketClientInterface extends Interface {
             console.log("IFAC packet received. SKIPPING FOR NOW");
             return;
         }
+
+        // Increment RX byte counter (match Python implementation)
+        this.rxb += data.length;
 
         // parse packet from bytes
         const packet = Packet.fromBytes(data);
