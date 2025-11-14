@@ -6,6 +6,12 @@ class Interface {
         this.rns = null;
         this.name = name;
         this.hash = this.getHash();
+
+        // Interface statistics (match Python implementation)
+        this.rxb = 0;      // Received bytes counter
+        this.txb = 0;      // Transmitted bytes counter
+        this.online = false;  // Interface connection status
+        this.OUT = false;     // Whether interface can send data
     }
 
     setReticulumInstance(rns) {

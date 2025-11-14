@@ -285,8 +285,8 @@ class Link extends EventEmitter {
         // compute shared key
         this.sharedKey = Buffer.from(x25519.getSharedSecret(this.privateKeyBytes, this.peerPublicKeyBytes));
 
-        // create derived key
-        this.derivedKey = Cryptography.hkdf(32, this.sharedKey, this.hash);
+        // create derived key (64 bytes for AES256 mode to match Python's Link.MODE_AES256_CBC)
+        this.derivedKey = Cryptography.hkdf(64, this.sharedKey, this.hash);
 
     }
 
@@ -335,8 +335,15 @@ class Link extends EventEmitter {
     }
 
     decrypt(data) {
-        const fernet = new Fernet(this.derivedKey);
-        return fernet.decrypt(data);
+        try {
+            if (!this.derivedKey) {
+                return null;
+            }
+            const fernet = new Fernet(this.derivedKey);
+            return fernet.decrypt(data);
+        } catch (e) {
+            return null;
+        }
     }
 
     sign(data) {
@@ -386,6 +393,11 @@ class Link extends EventEmitter {
             // decrypt packet data
             const plaintext = this.decrypt(packet.data);
 
+            // check if decryption failed
+            if (!plaintext) {
+                return;
+            }
+
             // fire event
             this.emit("packet", {
                 packet: packet,
@@ -406,7 +418,7 @@ class Link extends EventEmitter {
 
             // decrypt link id from packet data and do nothing if it doesn't match this link
             const linkIdToClose = this.decrypt(packet.data);
-            if(!this.hash.equals(linkIdToClose)){
+            if(!linkIdToClose || !this.hash.equals(linkIdToClose)){
                 return;
             }
 
