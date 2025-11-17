@@ -8,6 +8,7 @@ import Transport from "./transport.js";
 import Fernet from "./fernet.js";
 import Identity from "./identity.js";
 import MsgPack from "./msgpack.js";
+import RNSLog from "./logging.js";
 
 /**
  * Events emitted by a Link
@@ -286,11 +287,19 @@ class Link extends EventEmitter {
         this.sharedKey = Buffer.from(x25519.getSharedSecret(this.privateKeyBytes, this.peerPublicKeyBytes));
 
         // create derived key (64 bytes for AES256 mode to match Python's Link.MODE_AES256_CBC)
+        RNSLog.debug(`Computing derived key for link ${this.hash.toString('hex')}`);
+        RNSLog.extreme(`  Shared key: ${this.sharedKey.toString('hex').substring(0, 32)}...`);
+        RNSLog.extreme(`  Salt (link_id): ${this.hash.toString('hex')}`);
+
         this.derivedKey = Cryptography.hkdf(64, this.sharedKey, this.hash);
+
+        RNSLog.extreme(`  Derived key: ${this.derivedKey.toString('hex').substring(0, 32)}...`);
 
     }
 
     prove() {
+
+        RNSLog.debug(`Sending proof for link ${this.hash.toString('hex')}`);
 
         // create data to sign
         const signedData = Buffer.concat([
@@ -308,6 +317,8 @@ class Link extends EventEmitter {
             this.publicKeyBytes,
         ]);
 
+        RNSLog.extreme(`  Proof data size: ${proofData.length} bytes`);
+
         // create data packet
         const packet = new Packet();
         // packet.hops = 0; // remote side checks expected hops and silently drops the packet if it doesn't match
@@ -324,6 +335,8 @@ class Link extends EventEmitter {
         // pack packet
         const raw = packet.pack();
 
+        RNSLog.extreme(`  Proof packet size: ${raw.length} bytes`);
+
         // send packet to attached interface
         this.destination.rns.sendData(raw, this.attachedInterface);
 
@@ -337,11 +350,15 @@ class Link extends EventEmitter {
     decrypt(data) {
         try {
             if (!this.derivedKey) {
+                RNSLog.error(`Cannot decrypt - derivedKey is undefined for link ${this.hash ? this.hash.toString('hex') : 'unknown'}`);
                 return null;
             }
             const fernet = new Fernet(this.derivedKey);
-            return fernet.decrypt(data);
+            const plaintext = fernet.decrypt(data);
+            RNSLog.extreme(`Decrypted ${data.length} bytes -> ${plaintext.length} bytes on link ${this.hash.toString('hex').substring(0, 16)}...`);
+            return plaintext;
         } catch (e) {
+            RNSLog.warning(`Decryption failed on link ${this.hash ? this.hash.toString('hex').substring(0, 16) : 'unknown'}...: ${e.message}`);
             return null;
         }
     }
@@ -378,9 +395,11 @@ class Link extends EventEmitter {
      */
     onPacket(packet) {
 
+        RNSLog.debug(`Received packet on link ${this.hash.toString('hex').substring(0, 16)}... context=${packet.context}, size=${packet.data.length} bytes`);
+
         // do nothing if link closed
         if(this.status === Link.CLOSED){
-            console.log("dropping packet received for closed link");
+            RNSLog.verbose(`Dropping packet for closed link ${this.hash.toString('hex').substring(0, 16)}...`);
             return;
         }
 
@@ -390,11 +409,14 @@ class Link extends EventEmitter {
         // handle packet data for link
         if(packet.context === Packet.NONE) {
 
+            RNSLog.verbose(`Handling data packet on link ${this.hash.toString('hex').substring(0, 16)}...`);
+
             // decrypt packet data
             const plaintext = this.decrypt(packet.data);
 
             // check if decryption failed
             if (!plaintext) {
+                RNSLog.warning(`Failed to decrypt packet data, dropping packet on link ${this.hash.toString('hex').substring(0, 16)}...`);
                 return;
             }
 
@@ -408,6 +430,7 @@ class Link extends EventEmitter {
 
         // handle link request rtt
         else if(packet.context === Packet.LRRTT){
+            RNSLog.debug(`Received LRRTT packet on link ${this.hash.toString('hex').substring(0, 16)}...`);
             if(!this.initiator){
                 this.onLinkRequestRtt(packet);
             }

@@ -5,6 +5,7 @@ import Packet from "./packet.js";
 import Transport from "./transport.js";
 import Identity from "./identity.js";
 import Link from "./link.js";
+import RNSLog from "./logging.js";
 
 /**
  * Events emitted by a Destination
@@ -256,6 +257,11 @@ class Destination extends EventEmitter {
 
         // pack packet
         const raw = packet.pack();
+
+        RNSLog.debug(`Sending announce for ${this.hash.toString('hex').substring(0, 16)}... (${raw.length} bytes)`);
+        if (appDataBytes) {
+            RNSLog.verbose(`  App data: ${appDataBytes.length} bytes`);
+        }
 
         // send packet to all interfaces
         this.rns.sendData(raw);

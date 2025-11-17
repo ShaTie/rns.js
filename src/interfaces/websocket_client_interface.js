@@ -1,6 +1,7 @@
 import Packet from "../packet.js";
 import Interface from "./interface.js";
 import Runtime from "../utils/runtime.js";
+import RNSLog from "../logging.js";
 
 class WebsocketClientInterface extends Interface {
 
@@ -99,9 +100,11 @@ class WebsocketClientInterface extends Interface {
     sendData(data) {
         // Check if WebSocket is ready (state 1 = OPEN)
         if (!this.websocket || this.websocket.readyState !== 1) {
+            RNSLog.warning(`WebSocket not ready (state: ${this.websocket?.readyState}), dropping ${data.length} bytes on ${this.name}`);
             return;
         }
 
+        RNSLog.extreme(`Sending ${data.length} bytes via ${this.name} (tx: ${this.txb} bytes)`);
         this.websocket.send(data);
 
         // Increment TX byte counter (match Python implementation)
@@ -116,12 +119,14 @@ class WebsocketClientInterface extends Interface {
 
         // fixme: skipping ifac packets for now
         if((data[0] & 0x80) === 0x80){
-            console.log("IFAC packet received. SKIPPING FOR NOW");
+            RNSLog.verbose("IFAC packet received on ${this.name}, skipping");
             return;
         }
 
         // Increment RX byte counter (match Python implementation)
         this.rxb += data.length;
+
+        RNSLog.extreme(`Received ${data.length} bytes on ${this.name} (rx: ${this.rxb} bytes)`);
 
         // parse packet from bytes
         const packet = Packet.fromBytes(data);

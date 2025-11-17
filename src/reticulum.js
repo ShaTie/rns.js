@@ -10,6 +10,7 @@ import LXMF from "./lxmf/lxmf.js";
 import LXMessage from "./lxmf/lxmf_message.js";
 import LXMRouter from "./lxmf/lxmf_router.js";
 import Transport from "./transport.js";
+import RNSLog from "./logging.js";
 
 /**
  * Events emitted by Reticulum
@@ -79,11 +80,13 @@ class Reticulum extends EventEmitter {
 
         // if outbound interface provided, send via that instead of all interfaces
         if(outboundInterface != null){
+            RNSLog.extreme(`Sending ${data.length} bytes via interface: ${outboundInterface.name}`);
             outboundInterface.sendData(data);
             return;
         }
 
         // fallback to sending via all interfaces
+        RNSLog.extreme(`Broadcasting ${data.length} bytes to ${this.interfaces.length} interface(s)`);
         for(const iface of this.interfaces){
             iface.sendData(data);
         }
